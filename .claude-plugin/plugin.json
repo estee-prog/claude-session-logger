@@ -1,0 +1,7 @@
+{
+  "name": "session-logger",
+  "description": "Log your daily Claude Code activity to Notion with /log. Auto-detects your database schema, parses conversation logs, and creates structured session summaries.",
+  "author": {
+    "name": "boonshiting"
+  }
+}

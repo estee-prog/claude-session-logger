@@ -42,6 +42,25 @@ The plugin auto-detects and maps to your schema:
 | Status | Completion status |
 | Rich Text | One-line summary |
 
+## Export Sessions as HTML
+
+Share your full conversation history with anyone — no Notion required.
+
+```bash
+# Export by date
+python3 scripts/export_session.py 2026-02-25
+
+# Export today
+python3 scripts/export_session.py today
+
+# Export a specific session file
+python3 scripts/export_session.py ~/.claude/projects/-Users-boonshiting/abc123.jsonl
+```
+
+Generates a self-contained HTML file with a clean chat-style layout (your messages on the right, Claude on the left). Open in any browser, share via email or WhatsApp.
+
+Output: `~/.claude-daily-log/exports/session-YYYY-MM-DD.html`
+
 ## Configuration
 
 Config is saved at `~/.claude/session-logger.json` after first run. Edit it to change:

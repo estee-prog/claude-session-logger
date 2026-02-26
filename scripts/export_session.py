@@ -178,6 +178,41 @@ def markdown_to_html(text):
     return text
 
 
+def calculate_active_time(messages):
+    """Calculate active working time from messages, excluding idle gaps >5min."""
+    IDLE_THRESHOLD = 300
+    timestamps = []
+    for msg in messages:
+        ts = msg.get("timestamp")
+        if not ts:
+            continue
+        try:
+            dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            timestamps.append(dt)
+        except (ValueError, TypeError):
+            continue
+    timestamps.sort()
+    if len(timestamps) < 2:
+        return 0
+    active = 0
+    for i in range(1, len(timestamps)):
+        gap = (timestamps[i] - timestamps[i - 1]).total_seconds()
+        if gap <= IDLE_THRESHOLD:
+            active += gap
+    return active
+
+
+def format_duration(seconds):
+    """Format seconds into human-readable duration."""
+    if seconds < 60:
+        return f"{int(seconds)}s"
+    hours = int(seconds // 3600)
+    minutes = int((seconds % 3600) // 60)
+    if hours > 0:
+        return f"{hours}h {minutes}min"
+    return f"{minutes}min"
+
+
 def generate_html(messages, date_str, session_files):
     """Generate a complete self-contained HTML page."""
     if not messages:
@@ -187,6 +222,8 @@ def generate_html(messages, date_str, session_files):
     last_ts = messages[-1]["timestamp"]
     user_count = sum(1 for m in messages if m["role"] == "user")
     assistant_count = sum(1 for m in messages if m["role"] == "assistant")
+    active_seconds = calculate_active_time(messages)
+    active_display = format_duration(active_seconds)
 
     try:
         dt = datetime.fromisoformat(first_ts.replace("Z", "+00:00")).astimezone(SGT)
@@ -438,9 +475,10 @@ def generate_html(messages, date_str, session_files):
     <h1>Claude Code Session</h1>
     <div class="subtitle">{date_display} &middot; {start_time} – {end_time} SGT</div>
     <div class="stats">
+        <span class="stat">{active_display} active</span>
         <span class="stat">{user_count} messages sent</span>
         <span class="stat">{assistant_count} responses</span>
-        <span class="stat">{len(session_files)} session file(s)</span>
+        <span class="stat">{len(session_files)} session(s)</span>
     </div>
 </div>
 

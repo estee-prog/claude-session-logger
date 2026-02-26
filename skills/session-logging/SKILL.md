@@ -73,21 +73,32 @@ Each entry has a `timestamp` field (ISO 8601). Match entries where `timestamp` s
 
 ### Extracting Content
 
-Use Bash to run a Python one-liner or inline script that:
-1. Globs all `*.jsonl` files across all project directories
-2. Filters entries by target date
-3. Extracts user messages, assistant text responses, and tool names
-4. Returns: session count, entry count, tool usage counts, and conversation text
+Use Bash to run the local parser script which handles extraction and time tracking:
 
-Example extraction script:
+```bash
+python3 ~/.claude-daily-log/daily_log.py <YYYY-MM-DD>
+```
+
+This outputs a JSON file to `~/.claude-daily-log/summaries/<date>.json` with:
+- `session_count`, `entry_count`, `tool_counts`
+- `time.total_active` — active working time (excludes idle gaps >5min)
+- `time.total_wall` — wall clock time (start to finish)
+- `time.sessions` — per-session breakdown (start, end, active, wall)
+- `conversation` — full conversation text
+
+If the parser script is not available, use this inline extraction script:
+
 ```python
 import json, sys
 from glob import glob
 from pathlib import Path
 from collections import Counter
+from datetime import datetime, timezone, timedelta
 
+SGT = timezone(timedelta(hours=8))
 date = sys.argv[1]
-lines, tools, sessions = [], Counter(), set()
+lines, tools, sessions, timestamps = [], Counter(), set(), {}
+IDLE_THRESHOLD = 300
 
 for f in glob(str(Path.home() / ".claude/projects/*/*.jsonl")):
     for raw in open(f):
@@ -97,6 +108,9 @@ for f in glob(str(Path.home() / ".claude/projects/*/*.jsonl")):
         if not ts.startswith(date): continue
         sid = e.get("sessionId", "?")
         sessions.add(sid)
+        if sid not in timestamps: timestamps[sid] = []
+        try: timestamps[sid].append(datetime.fromisoformat(ts.replace("Z","+00:00")))
+        except: pass
         if e.get("type") == "user":
             c = e.get("message", {}).get("content", "")
             if isinstance(c, str) and c.strip():
@@ -109,10 +123,24 @@ for f in glob(str(Path.home() / ".claude/projects/*/*.jsonl")):
                     elif b.get("type") == "tool_use":
                         tools[b.get("name", "?")] += 1
 
+# Calculate time
+total_active = 0
+session_times = {}
+for sid, tss in timestamps.items():
+    tss.sort()
+    active = sum((tss[i]-tss[i-1]).total_seconds() for i in range(1,len(tss))
+                 if (tss[i]-tss[i-1]).total_seconds() <= IDLE_THRESHOLD) if len(tss)>1 else 0
+    total_active += active
+    s, e = tss[0].astimezone(SGT), tss[-1].astimezone(SGT)
+    session_times[sid[:8]] = {"start": s.strftime("%I:%M%p"), "end": e.strftime("%I:%M%p"),
+                               "active_min": round(active/60)}
+
+h, m = int(total_active//3600), int((total_active%3600)//60)
 print(json.dumps({
-    "sessions": len(sessions),
-    "entries": len(lines),
+    "sessions": len(sessions), "entries": len(lines),
     "tools": dict(tools.most_common(15)),
+    "total_active": f"{h}h {m}min", "total_active_seconds": total_active,
+    "session_times": session_times,
     "conversation": "\n".join(lines)[:20000]
 }))
 ```
@@ -142,7 +170,16 @@ Structure the content using this template:
 One paragraph overview: what was the primary objective, what was achieved, and any key metrics.
 
 Then include 3-5 key metrics as bold stat lines, e.g.:
-**5** Sessions Completed | **927** Log Entries Parsed | **3** New Files Created
+**5** Sessions | **3h 38min** Active Time | **927** Log Entries | **3** New Files Created
+
+## Time Tracking
+| Session | Time | Active | Focus |
+|---------|------|--------|-------|
+| Session 1 | 8:12 PM – 9:03 PM | 21min | [what was worked on] |
+| Session 2 | 9:03 PM – 10:39 PM | 45min | [what was worked on] |
+| **Total** | | **1h 06min** | |
+
+Note: "Active" time excludes idle gaps >5 minutes. This gives a more accurate picture of actual working time vs wall clock time.
 
 ## Part 1 — [First Major Workstream]
 

@@ -1,117 +1,198 @@
 ---
 name: session-logger
-description: Use when the user asks to log their Claude Code session, says "log today", or at end of session when reminding about logging. Also use on Mondays for weekly summaries and 1st of month for monthly summaries.
+description: Use when the user says "logout", "log", "/log", asks to log session, save session, or at end of session. Saves a structured session summary to Notion AI Session Log. All properties MUST be filled.
 ---
 
 # Session Logger
 
-Log Claude Code activity to a Notion database with rich, structured content.
+Log Claude Code activity to the **📔 My AI Session Log** database in Luna Life Notion.
 
-## Setup (First-Time Users)
+## Config (read from MEMORY.md)
 
-Before using this skill, users must:
+- **📔 My AI Session Log** (default): `e9d32cbdfd7c4cc9be7ff2eeeb743155` | data source: `a0880844-8256-42ea-b204-a8ba21502627`
+- **📔 Team AI Session Log** (for team): `ec5b2290-4ad7-4abe-8b57-9ef87752d909` | data source: `8fafe290-5356-40aa-8eb6-21aa28683819`
+- **📋 AI Projects** data source: `f21d69c2-a880-4baa-a72e-369433ff9c9b`
+- **✅ AI Tasks** data source: `edaf62b1-f6ae-4229-a086-8c48018b3a7b`
+- **Timezone:** SGT (UTC+8)
 
-1. **Have Notion MCP connected** in Claude Code
-2. **Create a Notion database** with these properties:
-   - `Session` — Title property
-   - `Date` — Date property
-   - `Focus` — Select property with options: `Setup`, `Coding`, `Debugging`, `Plugin Management`, `Planning`, `Research`, `Refactoring`, `Deployment`
-   - `Status` — Select property with options: `Todo`, `In Progress`, `Done`
-   - `Summary` — Text property (one-liner)
-3. **Save config to memory** — Add to `~/.claude/projects/*/memory/MEMORY.md` or `CLAUDE.md`:
+## Database Schema — ALL Properties MUST Be Filled
 
-```markdown
-## Session Logger Config
-- **Database URL:** https://www.notion.so/YOUR_DATABASE_ID
-- **Data source ID:** YOUR_DATA_SOURCE_ID
-- **Timezone:** YOUR_TIMEZONE (e.g. SGT, PST, EST)
-```
+| Property | Type | Required | How to fill |
+|----------|------|----------|-------------|
+| Session Title | title | MANDATORY | Format: `Session: YYYY-MM-DD — [Short Topic]` |
+| Date | date | MANDATORY | Today's date + time (SGT) |
+| Project | relation | MANDATORY | Link to Projects DB — NEVER leave empty |
+| Task | relation | IF EXISTS | Link to Tasks DB — search and link if matching task found |
+| Duration (hrs) | number | MANDATORY | Auto-calculated from session start |
+| Summary | rich_text | MANDATORY | 3-5 index sentences (for AI search) |
+| Lesson Learned | rich_text | MANDATORY | Key takeaway — if routine, write "Routine session" |
+| Key Decisions | rich_text | MANDATORY | Top decisions made |
+| Next Steps | rich_text | MANDATORY | What to do next session |
+| Contributor | select | MANDATORY | Always `Claude Code` |
+| Source | select | MANDATORY | Always `Claude Code` |
+| Model | select | MANDATORY | `Haiku` / `Sonnet` / `Opus` (dominant model used) |
+| Type | select | MANDATORY | `Build` / `Debug` / `Analysis` / `Planning` / `Research` / `Content` / `Admin` |
+| Tags | multi_select | MANDATORY | At least one tag |
 
-To find your data source ID, ask Claude to fetch your database URL — the `collection://` ID in the response is your data source ID.
-
-## Daily Log
-
-### Before Creating a New Page
-
-**Always search TWICE before creating** to avoid duplicates:
-1. General search: `Claude Code Activity - DD MMM YYYY` (today's date)
-2. Data source search: same query with `data_source_url` set to `collection://YOUR_DATA_SOURCE_ID`
-- If found in either search → **update** the existing page (merge new activities, update Summary, refresh timestamp)
-- If not found in both → **create** a new page
-
-### Page Format
-
-**Title:** `Claude Code Activity - DD MMM YYYY` (e.g. "Claude Code Activity - 23 Feb 2026")
-
-**Properties:**
-- `Session`: Same as title
-- `Date`: Today's date
-- `Focus`: Best-fit category based on session activities
-- `Status`: `Done` (or `In Progress` if session ongoing)
-- `Summary`: One concise sentence covering key activities
-
-**Content structure:**
-
-```markdown
-## Category Name
-- Bullet point describing activity or decision
-- Include **bold** for tool/project names, `backticks` for code/file references
-- Document decisions and pivots (e.g. "Pivoted approach: rewrote script to...")
-
-### Sub-heading (if category has distinct sub-topics)
-- More details under sub-topic
-
-## Another Category
-- Activities grouped by topic, not chronology
+### Tags Options
+`Workflow`, `Feature`, `Bug Fix`, `Research`, `Content`, `Planning`, `Admin`, `Infrastructure`
 
 ---
-*Last updated: DD MMM YYYY, HH:MM AM/PM TIMEZONE*
+
+## Execution Flow
+
+### Step 0: Calculate Session Duration
+
+```bash
+START=$(cat ~/.claude/.session_start 2>/dev/null)
+NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+python3 -c "
+from datetime import datetime
+start = datetime.fromisoformat('$START'.replace('Z','+00:00'))
+end = datetime.fromisoformat('$NOW'.replace('Z','+00:00'))
+hrs = round((end - start).total_seconds() / 3600, 1)
+print(f'Duration: {hrs} hours')
+"
 ```
 
-### Content Guidelines
+If `~/.claude/.session_start` doesn't exist, estimate from conversation length.
 
-- **Group by category** with `##` headings (e.g. Project Work, Debugging, Setup, Refactoring)
-- **Use sub-headings** (`###`) for deeper breakdowns within a category
-- **Include technical details** — file paths, package names, commands, config specifics
-- **Document reasoning** — not just what was done, but why and any pivots
-- **Bold** tool/project names, `backtick` code references
-- End with `---` separator then `*Last updated: DD MMM YYYY, HH:MM AM/PM TIMEZONE*`
+### Step 1: Analyze the Conversation
 
-### Combining Multiple Logs Per Day
+Review everything done this session:
+- What features were built/fixed?
+- What decisions were made?
+- What was deployed?
+- What failed or was rejected?
+- What's pending?
 
-When updating an existing page:
-- Add new activities under existing category headings if they match
-- Create new `##` headings for new categories
-- Update the `Summary` property to cover all activities
-- Refresh the `*Last updated*` timestamp
-- Do NOT duplicate existing content
+### Step 2: Find Project (MANDATORY — Do NOT Skip)
+
+**First:** Check `~/.claude/.current_project` for a project set this session:
+
+```bash
+cat ~/.claude/.current_project 2>/dev/null
+```
+
+- If found → use that project page URL directly, no need to search
+- If not found → search `📋 AI Projects` DB (`f21d69c2-a880-4baa-a72e-369433ff9c9b`) via Notion MCP for a matching project
+
+If still no match → ask user: "这个 session 是哪个 project 的？"
+
+**NEVER leave Project empty.**
+
+### Step 2.5: Find Task (Optional — Link If Exists)
+
+Search `✅ AI Tasks` DB (`edaf62b1-f6ae-4229-a086-8c48018b3a7b`) for a task that matches what was worked on this session. If found → link it. If not → leave empty and note "No matching task found".
+
+### Step 3: Check for Existing Page (Avoid Duplicates)
+
+Search `📔 My AI Session Log` for today's date before creating:
+1. General search: `Session: YYYY-MM-DD`
+2. Data source search with `data_source_url: collection://acc4199a-00a2-4ff6-bd18-ac0fd36077fc`
+
+If found → **update**. If not → **create**.
+
+### Step 4: Create/Update the Session Page
+
+**Title:** `Session: YYYY-MM-DD — [Main Topic]`
+
+**Page body — Decision-Focused format (NOT a changelog):**
+
+> ⚠️ Session Log is NOT a changelog! Don't just list actions (did A, did B, did C).
+> Write a decision log + context. Anyone reading in future with zero context should understand WHY the system looks the way it does.
+
+```
+## 1. [Topic Name] — [One-sentence description]
+
+### Discussion Process
+What problem or goal prompted this? What context led to this discussion?
+
+### Decision
+Which approach was chosen? Why?
+
+### Rejected Alternatives
+❌ [Option A] — [Why not chosen]
+❌ [Option B] — [Why not chosen]
+(Prevents repeating the same mistakes in future)
+
+### Standards Established
+What new rules/conventions were created?
+
+### Execution
+What was actually done (brief bullet points)
+
+### Pitfalls Encountered
+What went wrong? What was tried and reverted?
+
+---
+
+## 2. [Next Topic] — [One-sentence description]
+[Same structure]
+
+---
+
+## New Skills / Standards Established
+| Standard | Details |
+|----------|---------|
+| [Name] | [Specific details] |
+
+## Lesson Learned
+1. [Transferable takeaway — not project-specific]
+2. [Another lesson if applicable]
+
+## Next Session TODO
+- [ ] [Specific task with enough context to pick up cold]
+- [ ] [Another task]
+```
+
+**Writing principles:**
+- Decision + context is more valuable than action
+- Rejected alternatives are as important as the chosen approach
+- Never write only frameworks ("Defined storage logic") — write the specific details
+- Pitfalls section prevents future Claude from repeating the same mistakes
+
+### Step 5: Verify and Report
+
+After creating/updating:
+1. Confirm page created successfully
+2. Print the Notion URL
+3. List all properties filled — there should be NONE empty
+
+---
+
+## Pre-Submit Checklist
+
+Before creating the page, verify:
+- [ ] Session Title is descriptive (not generic like "Session Log")
+- [ ] Summary is 3-5 sentences (index-friendly for AI search)
+- [ ] Contributor is `Claude Code`
+- [ ] Source is `Claude Code`
+- [ ] Tags has at least one tag
+- [ ] Lesson Learned is filled
+- [ ] Duration is calculated from session start
+- [ ] Project relation is linked (NEVER empty)
+- [ ] Key Decisions + Next Steps are filled
+
+---
+
+## Trigger Words
+
+Activate when user says:
+- **"logout"** — do NOT log out of any CLI tools! Just save session log
+- "/log" / "log session" / "save session" / "log today"
+- 要 log 今天的 session 吗？
 
 ## End-of-Session Reminder
 
-At the end of each conversation, if the user hasn't logged yet, ask:
+At end of every conversation, ask:
 
-> Want me to log today's session to Notion?
+> 要 log 今天的 session 吗？
 
-## Weekly Summary
+## Combining Multiple Logs Per Day
 
-On **Mondays**, remind the user:
-
-> It's Monday — want me to generate last week's summary?
-
-If yes:
-1. Fetch all daily log pages from the past 7 days
-2. Create a new page titled `Weekly Summary - DD MMM to DD MMM YYYY`
-3. Content: Aggregate activities by category across the week, highlight key accomplishments
-4. Properties: `Focus` = most common focus of the week, `Status` = `Done`
-
-## Monthly Summary
-
-On the **1st of each month**, remind the user:
-
-> It's a new month — want me to generate last month's summary?
-
-If yes:
-1. Fetch all daily log pages from the previous month
-2. Create a new page titled `Monthly Summary - MMMM YYYY` (e.g. "Monthly Summary - February 2026")
-3. Content: High-level overview of the month's work, grouped by project/theme
-4. Properties: `Focus` = most common focus of the month, `Status` = `Done`
+When updating an existing page:
+- Add new topics as new `##` sections
+- Update Summary to cover all activities
+- Do NOT duplicate existing content
+- Refresh Next Steps

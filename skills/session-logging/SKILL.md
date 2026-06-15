@@ -170,21 +170,25 @@ Skip trivial typos and one-off slips with no transferable lesson. Each entry mus
 **Two-tier reflection — both, with division of labour:**
 
 **Tier 1 — Notion 🧠 AI Learning Log (the archive + per-project lookup).**
-For each qualifying item, auto-create a row via `notion-create-pages` with `parent: {"data_source_id": "443be4d2-55ed-4318-997b-2f2757d4290b"}`. Batch all entries in one call. **Do NOT ask first — write automatically.** Fill ALL properties:
+For each qualifying item, auto-create a row via `notion-create-pages` with `parent: {"data_source_id": "443be4d2-55ed-4318-997b-2f2757d4290b"}`, passing BOTH `properties` (metadata) and `content` (the Chinese page body) in the SAME call. Batch all entries in one call. **Do NOT ask first — write automatically.**
+
+**Properties = metadata ONLY.** The CEO is non-technical and reads Chinese — the detail goes in the page BODY, never in properties:
 
 | Property | How to fill |
 |----------|-------------|
-| Issue Title | short, searchable name |
-| Project | SELECT — one of: `Luna Dashboard` / `XHS to Notion` / `Personal AI Agent` / `Estee Life` / `Brand Studio` / `Transcriber` / `Luna Life` / `Other` (always set; this is the coarse tag) |
-| Project Link | RELATION to 📋 AI Projects — pass the matching project page URL (e.g. the page used for this session's Project relation). Skip only if no project page exists (e.g. generic "Other"). This is what makes the project page show its own learnings via the synced "Learning Log" property. |
+| Issue Title | Chinese, 中文为主 but keep technical terms in English (CDN, Supabase, Vercel, RLS, yt-dlp, Whisper…). Short & scannable. |
+| Project | SELECT — one of: `Luna Dashboard` / `XHS to Notion` / `Personal AI Agent` / `Estee Life` / `Brand Studio` / `Transcriber` / `Luna Life` / `Other` |
+| Project Link | RELATION to 📋 AI Projects — pass the matching project page URL (same page as this session's Project relation). Skip only if no project page exists. Drives the project page's synced "Learning Log" list. |
 | Category | `Bug` / `Gotcha` / `API Quirk` / `Architecture` / `Pattern` / `Config` |
-| Root Cause | the real reason, not the symptom |
-| Solution | the exact fix, specific enough to act on |
-| Anti-Pattern | phrased as "Never …" so it reads as a rule |
 | Date | today via `date:Date:start` (`YYYY-MM-DD`) |
 | Tags | `Chrome Extension` / `Notion API` / `Groq` / `Supabase` / `Vercel` / `Next.js` / `Telegram` / `Python` / `Other` |
 
 > ⚠️ **multi_select format:** pass `Tags` as a single value (`"Notion API"`) or, for multiple, as separate array items. NEVER comma-join into one string (`"A, B"`) — that creates one broken option.
+
+**Page body (`content`) = Chinese, exactly these 3 markdown sections** (this is where Root Cause / Solution / Anti-Pattern live now — NOT in properties):
+- `## 🐛 根本原因` — 为什么会发生，真正的根因不是症状；技术名词/代码保留英文。
+- `## ✅ 解决方法` — 具体怎么修，能照着做。
+- `## 🚫 下次别这样` — 写成一条规则，「别…」开头。
 
 **Tier 2 — MEMORY.md (the only layer auto-loaded next session — this is what actually changes behaviour).**
 Notion is NOT loaded into context automatically, so a Notion-only entry can't stop a death-loop. If a lesson is **recurring, cross-project, or behaviour-level** (the kind that causes rework), ALSO distill it into ONE line in MEMORY.md so it's in context every session, before the mistake can recur. Project-specific traps stay in Notion only — pulled on demand by querying the Learning Log (filtered by that project) when work on it begins, not re-scanned every session.

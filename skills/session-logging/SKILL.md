@@ -175,7 +175,8 @@ For each qualifying item, auto-create a row via `notion-create-pages` with `pare
 | Property | How to fill |
 |----------|-------------|
 | Issue Title | short, searchable name |
-| Project | one of: `Luna Dashboard` / `XHS to Notion` / `Personal AI Agent` / `Estee Life` / `Brand Studio` / `Transcriber` / `Luna Life` / `Other` |
+| Project | SELECT — one of: `Luna Dashboard` / `XHS to Notion` / `Personal AI Agent` / `Estee Life` / `Brand Studio` / `Transcriber` / `Luna Life` / `Other` (always set; this is the coarse tag) |
+| Project Link | RELATION to 📋 AI Projects — pass the matching project page URL (e.g. the page used for this session's Project relation). Skip only if no project page exists (e.g. generic "Other"). This is what makes the project page show its own learnings via the synced "Learning Log" property. |
 | Category | `Bug` / `Gotcha` / `API Quirk` / `Architecture` / `Pattern` / `Config` |
 | Root Cause | the real reason, not the symptom |
 | Solution | the exact fix, specific enough to act on |

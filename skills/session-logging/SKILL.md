@@ -5,15 +5,17 @@ description: Use when the user says "logout", "log", "/log", asks to log session
 
 # Session Logger
 
-Log Claude Code activity to the **📔 My AI Session Log** database in Luna Life Notion.
+Log Claude Code activity to the **📔 Estee AI Session Log** database in Luna Life Notion.
 
-## Config (read from MEMORY.md)
+## Config
 
-- **📔 My AI Session Log** (default): `e9d32cbdfd7c4cc9be7ff2eeeb743155` | data source: `a0880844-8256-42ea-b204-a8ba21502627`
+- **📔 Estee AI Session Log** (default): `e9d32cbdfd7c4cc9be7ff2eeeb743155` | data source: `a0880844-8256-42ea-b204-a8ba21502627`
 - **📔 Team AI Session Log** (for team): `ec5b2290-4ad7-4abe-8b57-9ef87752d909` | data source: `8fafe290-5356-40aa-8eb6-21aa28683819`
 - **📋 AI Projects** data source: `f21d69c2-a880-4baa-a72e-369433ff9c9b`
 - **✅ AI Tasks** data source: `edaf62b1-f6ae-4229-a086-8c48018b3a7b`
+- **🧠 AI Learning Log**: `d4370b64402f4fa7805972099a703d51` | data source: `443be4d2-55ed-4318-997b-2f2757d4290b`
 - **Timezone:** SGT (UTC+8)
+- **Person:** Read `~/.claude/skills/notion-config.md` → `Notion User ID (Luna Life workspace)`
 
 ## Database Schema — ALL Properties MUST Be Filled
 
@@ -33,6 +35,7 @@ Log Claude Code activity to the **📔 My AI Session Log** database in Luna Life
 | Model | select | MANDATORY | `Haiku` / `Sonnet` / `Opus` (dominant model used) |
 | Type | select | MANDATORY | `Build` / `Debug` / `Analysis` / `Planning` / `Research` / `Content` / `Admin` |
 | Tags | multi_select | MANDATORY | At least one tag |
+| Person | people | MANDATORY | Read from `~/.claude/skills/notion-config.md` → Luna Life User ID |
 
 ### Tags Options
 `Workflow`, `Feature`, `Bug Fix`, `Research`, `Content`, `Planning`, `Admin`, `Infrastructure`
@@ -87,7 +90,7 @@ Search `✅ AI Tasks` DB (`edaf62b1-f6ae-4229-a086-8c48018b3a7b`) for a task tha
 
 ### Step 3: Check for Existing Page (Avoid Duplicates)
 
-Search `📔 My AI Session Log` for today's date before creating:
+Search `📔 Estee AI Session Log` for today's date before creating:
 1. General search: `Session: YYYY-MM-DD`
 2. Data source search with `data_source_url: collection://acc4199a-00a2-4ff6-bd18-ac0fd36077fc`
 
@@ -152,12 +155,56 @@ What went wrong? What was tried and reverted?
 - Never write only frameworks ("Defined storage logic") — write the specific details
 - Pitfalls section prevents future Claude from repeating the same mistakes
 
+### Step 4.5: Reflect into AI Learning Log (AUTOMATIC — do NOT ask)
+
+Session logging is **record + reflect, in one pass**. Before reporting, reflect on whether this session hit anything worth learning from — so the same mistake never repeats across projects (this exists to break the death-loop where the same bug gets re-made).
+
+**What qualifies** (scan the whole session):
+- Bugs / errors that were fixed
+- Unexpected platform or API behaviour (gotchas)
+- Wrong assumptions that cost time
+- Config traps, architecture decisions, reusable patterns
+
+Skip trivial typos and one-off slips with no transferable lesson. Each entry must teach something that prevents a future repeat.
+
+**Two-tier reflection — both, with division of labour:**
+
+**Tier 1 — Notion 🧠 AI Learning Log (the archive + per-project lookup).**
+For each qualifying item, auto-create a row via `notion-create-pages` with `parent: {"data_source_id": "443be4d2-55ed-4318-997b-2f2757d4290b"}`. Batch all entries in one call. **Do NOT ask first — write automatically.** Fill ALL properties:
+
+| Property | How to fill |
+|----------|-------------|
+| Issue Title | short, searchable name |
+| Project | one of: `Luna Dashboard` / `XHS to Notion` / `Personal AI Agent` / `Estee Life` / `Brand Studio` / `Transcriber` / `Luna Life` / `Other` |
+| Category | `Bug` / `Gotcha` / `API Quirk` / `Architecture` / `Pattern` / `Config` |
+| Root Cause | the real reason, not the symptom |
+| Solution | the exact fix, specific enough to act on |
+| Anti-Pattern | phrased as "Never …" so it reads as a rule |
+| Date | today via `date:Date:start` (`YYYY-MM-DD`) |
+| Tags | `Chrome Extension` / `Notion API` / `Groq` / `Supabase` / `Vercel` / `Next.js` / `Telegram` / `Python` / `Other` |
+
+> ⚠️ **multi_select format:** pass `Tags` as a single value (`"Notion API"`) or, for multiple, as separate array items. NEVER comma-join into one string (`"A, B"`) — that creates one broken option.
+
+**Tier 2 — MEMORY.md (the only layer auto-loaded next session — this is what actually changes behaviour).**
+Notion is NOT loaded into context automatically, so a Notion-only entry can't stop a death-loop. If a lesson is **recurring, cross-project, or behaviour-level** (the kind that causes rework), ALSO distill it into ONE line in MEMORY.md so it's in context every session, before the mistake can recur. Project-specific traps stay in Notion only — pulled on demand by querying the Learning Log (filtered by that project) when work on it begins, not re-scanned every session.
+
+**Tell the user what was logged** (don't ask, just report):
+> 反省了一下，写了这 X 个坑进 🧠 AI Learning Log：
+> - [Issue Title 1]
+> - [Issue Title 2]
+> 不够的话跟我讲。
+
+If nothing qualifies, say "这次没踩到值得记的坑" and move on.
+
+**Fallback:** if Notion MCP is down, append entries to `~/notion-fallback-YYYY-MM-DD.md` — do NOT skip silently.
+
 ### Step 5: Verify and Report
 
 After creating/updating:
 1. Confirm page created successfully
 2. Print the Notion URL
 3. List all properties filled — there should be NONE empty
+4. Confirm Learning Log reflection done (entries logged, or "none qualified")
 
 ---
 
@@ -173,6 +220,7 @@ Before creating the page, verify:
 - [ ] Duration is calculated from session start
 - [ ] Project relation is linked (NEVER empty)
 - [ ] Key Decisions + Next Steps are filled
+- [ ] Reflected into 🧠 AI Learning Log (auto, no asking) — entries logged or "none qualified"; recurring/cross-project lessons also distilled into MEMORY.md
 
 ---
 
